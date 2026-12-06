@@ -152,12 +152,59 @@ data class GrammarRuleNote(
     val exampleEnglish: String
 )
 
-enum class LessonNodeType(val badge: String) {
-    GUIDED_COURSE("Course Lesson"),
-    LISTENING_LAB("Listening Exam"),
-    SPEAKING_LAB("Speaking Exam"),
-    GRAMMAR_SPRINT("Sentence & Match"),
-    CERT_CHECKPOINT("CEFR Checkpoint")
+data class ConceptTableRow(
+    val col1: String,
+    val col2: String,
+    val col3: String = "",
+    val col4: String = ""
+)
+
+data class TeachingSlide(
+    val title: String,
+    val syllabusTag: String,
+    val conceptExplanation: String,
+    val tableHeaders: List<String> = emptyList(),
+    val tableRows: List<ConceptTableRow> = emptyList(),
+    val workedExamples: List<Pair<String, String>> = emptyList(),
+    val commonMistake: String = "",
+    val examCorrectForm: String = "",
+    val checkQuestion: String = "",
+    val checkOptions: List<String> = emptyList(),
+    val checkCorrectIndex: Int = 0,
+    val checkFeedback: String = ""
+)
+
+data class CertReadingTask(
+    val examSectionLabel: String,
+    val passageTitle: String,
+    val passageText: String,
+    val question: String,
+    val options: List<String>,
+    val correctIndex: Int,
+    val explanation: String
+)
+
+data class CertWritingTask(
+    val examSectionLabel: String,
+    val scenarioPrompt: String,
+    val requiredPoints: List<String>,
+    val modelAnswer: String,
+    val wordTarget: String
+)
+
+enum class LearningPhase(val label: String) {
+    TEACH("TEACH"),
+    PRACTICE("PRACTICE"),
+    TEST("CERT EXAM")
+}
+
+enum class LessonNodeType(val badge: String, val phase: LearningPhase) {
+    TEACH_LESSON("1. Teach Classroom", LearningPhase.TEACH),
+    GUIDED_COURSE("2. Guided Practice", LearningPhase.PRACTICE),
+    LISTENING_LAB("3. Listening Practice", LearningPhase.PRACTICE),
+    SPEAKING_LAB("4. Speaking Practice", LearningPhase.PRACTICE),
+    GRAMMAR_SPRINT("Syntax Practice", LearningPhase.PRACTICE),
+    CERT_CHECKPOINT("5. Official Mock Exam", LearningPhase.TEST)
 }
 
 data class CourseLessonNode(
@@ -186,18 +233,23 @@ data class CefrUnit(
     val courseId: String,
     val cefrLevel: String,
     val examBadge: String,
+    val syllabusDomain: String,
     val title: String,
     val subtitle: String,
     val certificationGoal: String,
+    val canDoOutcomes: List<String>,
     val xpReward: Long,
     val examBlueprint: ExamBlueprint,
+    val teachingSlides: List<TeachingSlide>,
     val grammarNotes: List<GrammarRuleNote>,
     val lessons: List<CourseLessonNode>,
     val flashcards: List<FlashcardItem>,
     val quizQuestions: List<QuizQuestion>,
     val sentenceChallenges: List<SentenceChallenge>,
     val speakingPhrases: List<Pair<String, String>>,
-    val listeningPrompts: List<ListeningItem>
+    val listeningPrompts: List<ListeningItem>,
+    val certReadingTask: CertReadingTask,
+    val certWritingTask: CertWritingTask
 )
 
 data class ListeningItem(
@@ -219,11 +271,12 @@ data class MilestonePrize(
 )
 
 enum class PracticeMode(val label: String) {
-    COURSE_LESSON("Guided CEFR Lesson"),
+    TEACH_LESSON("Interactive Classroom"),
+    COURSE_LESSON("Guided Practice"),
     FLASHCARDS("Vocab Deck"),
     MATCH_GAME("Match Madness"),
     SENTENCE_SPRINT("Sentence Builder"),
-    EXAM_QUIZ("CEFR Checkpoint Exam"),
+    EXAM_QUIZ("Certification Mock Exam"),
     SPEAKING_DRILL("Speaking Lab"),
     LISTENING_LAB("Listening Lab")
 }

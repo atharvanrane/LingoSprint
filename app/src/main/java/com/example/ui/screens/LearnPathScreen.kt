@@ -27,10 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -73,6 +75,7 @@ import com.example.R
 import com.example.data.CefrUnit
 import com.example.data.CourseLessonNode
 import com.example.data.CurriculumCatalog
+import com.example.data.LearningPhase
 import com.example.data.LessonNodeType
 import com.example.data.MilestonePrize
 import com.example.data.PracticeMode
@@ -104,6 +107,7 @@ fun LearnPathScreen(
 
     var guidebookUnit by remember { mutableStateOf<CefrUnit?>(null) }
     var selectedLessonPreview by remember { mutableStateOf<Pair<CefrUnit, CourseLessonNode>?>(null) }
+    var showFullSyllabusSheet by remember { mutableStateOf(false) }
 
     val currentCefr = CurriculumCatalog.computedCefrLevel(account, account.activeCourseId)
     val completedSet = account.completedLessonIds.toSet()
@@ -173,7 +177,7 @@ fun LearnPathScreen(
             ) {
                 CourseBannerCard(
                     title = "German",
-                    subtitle = "Goethe A1–C2 • TestDaF",
+                    subtitle = "18 Units • Goethe A1–C2",
                     drawableRes = R.drawable.img_course_german_1796553211071,
                     selected = account.activeCourseId == "german",
                     modifier = Modifier
@@ -183,7 +187,7 @@ fun LearnPathScreen(
                 )
                 CourseBannerCard(
                     title = "French",
-                    subtitle = "DELF A1–B2 • DALF C1–C2",
+                    subtitle = "18 Units • DELF & DALF",
                     drawableRes = R.drawable.img_course_french_1796553212132,
                     selected = account.activeCourseId == "french",
                     modifier = Modifier
@@ -390,30 +394,60 @@ fun LearnPathScreen(
             }
         }
 
-        // 6. All Certification Levels Jump Filter (A1, A2, B1, B2, C1, C2)
+        // 6. All Certification Levels Jump Filter (A1, A2, B1, B2, C1, C2) + Full Syllabus Roadmap
         item {
-            Text(
-                text = "Certification Course Path (${CurriculumCatalog.courseDisplayName(account.activeCourseId)})",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Teach → Practice → Cert Exam Path",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${allUnits.size} certification units • $totalLessonsInCourse lessons (Basics A1 → Mastery C2)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showFullSyllabusSheet = true }
+                        .testTag("open_full_syllabus_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.FactCheck, contentDescription = "View full syllabus", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        Text("Syllabus", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
             Spacer(Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     FilterChip(
                         selected = selectedCefrFilter == "ALL",
                         onClick = { selectedCefrFilter = "ALL" },
-                        label = { Text("All A1–C2") },
+                        label = { Text("All A1–C2 (${allUnits.size})") },
                         modifier = Modifier.testTag("cefr_filter_all")
                     )
                 }
                 items(CurriculumCatalog.allCefrLevels) { level ->
-                    val unitForLevel = allUnits.firstOrNull { it.cefrLevel == level }
-                    val cleared = unitForLevel != null && CurriculumCatalog.isUnitCleared(unitForLevel, completedSet)
+                    val cleared = CurriculumCatalog.isCefrLevelCleared(account.activeCourseId, level, completedSet)
+                    val tierCount = allUnits.count { it.cefrLevel == level }
                     FilterChip(
                         selected = selectedCefrFilter == level,
                         onClick = { selectedCefrFilter = level },
-                        label = { Text(if (cleared) "$level ✓" else level) },
+                        label = { Text(if (cleared) "$level ✓" else "$level ($tierCount)") },
                         modifier = Modifier.testTag("cefr_filter_$level")
                     )
                 }
@@ -428,6 +462,9 @@ fun LearnPathScreen(
             } else {
                 unit.lessons.count { it.lessonId in completedSet }
             }
+            val teachDone = CurriculumCatalog.isPhaseCompleted(unit, LearningPhase.TEACH, completedSet)
+            val practiceDone = CurriculumCatalog.isPhaseCompleted(unit, LearningPhase.PRACTICE, completedSet)
+            val examDone = CurriculumCatalog.isPhaseCompleted(unit, LearningPhase.TEST, completedSet)
 
             item(key = "banner_${unit.id}") {
                 val unitThemeColor = unitBannerColor(unit.cefrLevel)
@@ -436,6 +473,9 @@ fun LearnPathScreen(
                     containerColor = unitThemeColor,
                     completedCount = completedInUnit,
                     isCleared = unitCleared,
+                    teachDone = teachDone,
+                    practiceDone = practiceDone,
+                    examDone = examDone,
                     onOpenGuidebook = { guidebookUnit = unit }
                 )
             }
@@ -670,6 +710,81 @@ fun LearnPathScreen(
             }
         }
     }
+
+    // Full Official Certification Syllabus & Curriculum Roadmap Sheet
+    if (showFullSyllabusSheet) {
+        ModalBottomSheet(onDismissRequest = { showFullSyllabusSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Official Certification Syllabus",
+                    style = MaterialTheme.typography.headlineMedium
+                )
+                Text(
+                    text = "${CurriculumCatalog.courseDisplayName(account.activeCourseId)} • 6 CEFR Tiers • ${allUnits.size} Units • $totalLessonsInCourse Teach → Practice → Exam Lessons",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                CurriculumCatalog.allCefrLevels.forEach { level ->
+                    val tierUnits = allUnits.filter { it.cefrLevel == level }
+                    val blueprint = tierUnits.firstOrNull()?.examBlueprint
+                    val cleared = CurriculumCatalog.isCefrLevelCleared(account.activeCourseId, level, completedSet)
+
+                    GamifiedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedCefrFilter = level
+                                showFullSyllabusSheet = false
+                            },
+                        borderColor = if (cleared) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CefrBadge(level)
+                                Text(
+                                    text = CurriculumCatalog.officialCertificationForLevel(account.activeCourseId, level),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (cleared) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = "Level cleared", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        if (blueprint != null) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Exam Format: ${blueprint.examModules.joinToString(" • ")} (Pass ≥ ${blueprint.passThresholdPercent}%)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        tierUnits.forEach { u ->
+                            val uDone = CurriculumCatalog.isUnitCleared(u, completedSet)
+                            Text(
+                                text = "${if (uDone) "✓" else "•"} ${u.title} — ${u.syllabusDomain}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (uDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
 }
 
 @Composable
@@ -678,6 +793,9 @@ private fun UnitSectionBanner(
     containerColor: Color,
     completedCount: Int,
     isCleared: Boolean,
+    teachDone: Boolean,
+    practiceDone: Boolean,
+    examDone: Boolean,
     onOpenGuidebook: () -> Unit
 ) {
     val textColor = if (unit.cefrLevel == "B2") Color(0xFF2D1E00) else Color.White
@@ -720,7 +838,7 @@ private fun UnitSectionBanner(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(Icons.Default.MenuBook, contentDescription = "Open exam guidebook", tint = textColor, modifier = Modifier.size(16.dp))
-                        Text("Exam Guide", style = MaterialTheme.typography.labelSmall, color = textColor, fontWeight = FontWeight.Bold)
+                        Text("Syllabus Guide", style = MaterialTheme.typography.labelSmall, color = textColor, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -737,20 +855,43 @@ private fun UnitSectionBanner(
                 style = MaterialTheme.typography.bodySmall,
                 color = textColor.copy(alpha = 0.88f)
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
+            // 3-Phase Mastery Track: Teach -> Practice -> Cert Exam
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (isCleared) "CERTIFICATION UNIT CLEARED ✓" else "$completedCount/${unit.lessons.size} lessons done • ${unit.examBlueprint.examModules.size} exam modules",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = textColor.copy(alpha = 0.92f),
-                    fontWeight = FontWeight.SemiBold
-                )
+                PhaseBadgePill("1. Teach", teachDone, textColor)
+                Text("→", style = MaterialTheme.typography.labelSmall, color = textColor.copy(alpha = 0.7f))
+                PhaseBadgePill("2. Practice", practiceDone, textColor)
+                Text("→", style = MaterialTheme.typography.labelSmall, color = textColor.copy(alpha = 0.7f))
+                PhaseBadgePill("3. Cert Exam", examDone, textColor)
             }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (isCleared) "CERTIFICATION UNIT CLEARED ✓" else "$completedCount/${unit.lessons.size} lessons done • ${unit.syllabusDomain}",
+                style = MaterialTheme.typography.labelSmall,
+                color = textColor.copy(alpha = 0.92f),
+                fontWeight = FontWeight.SemiBold
+            )
         }
+    }
+}
+
+@Composable
+private fun PhaseBadgePill(label: String, done: Boolean, textColor: Color) {
+    Surface(
+        color = if (done) textColor.copy(alpha = 0.28f) else textColor.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(8.dp)
+    ) {
+        Text(
+            text = if (done) "$label ✓" else label,
+            style = MaterialTheme.typography.labelSmall,
+            color = textColor,
+            fontWeight = if (done) FontWeight.ExtraBold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }
 
@@ -766,6 +907,7 @@ private fun CourseSteppingStoneNode(
 ) {
     val accents = LocalLingoAccents.current
     val nodeIcon: ImageVector = when (lesson.nodeType) {
+        LessonNodeType.TEACH_LESSON -> Icons.Default.AutoStories
         LessonNodeType.GUIDED_COURSE -> Icons.Default.School
         LessonNodeType.LISTENING_LAB -> Icons.Default.Headphones
         LessonNodeType.SPEAKING_LAB -> Icons.Default.Mic

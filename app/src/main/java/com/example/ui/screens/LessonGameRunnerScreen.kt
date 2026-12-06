@@ -124,6 +124,12 @@ fun LessonGameRunnerScreen(
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (mode) {
+                PracticeMode.TEACH_LESSON -> InteractiveTeachBody(
+                    unit = unit,
+                    speechManager = speechManager,
+                    onProgress = { progress = it },
+                    onFinish = { acc, words -> onComplete(baseXp, acc, words) }
+                )
                 PracticeMode.COURSE_LESSON -> GuidedCourseLessonBody(
                     unit = unit,
                     speechManager = speechManager,
@@ -147,10 +153,11 @@ fun LessonGameRunnerScreen(
                     onProgress = { progress = it },
                     onFinish = { acc, words -> onComplete(baseXp + 10L, acc, words) }
                 )
-                PracticeMode.EXAM_QUIZ -> ExamQuizBody(
+                PracticeMode.EXAM_QUIZ -> CertificationExamBody(
                     unit = unit,
+                    speechManager = speechManager,
                     onProgress = { progress = it },
-                    onFinish = { acc, words -> onComplete(baseXp + 20L, acc, words) }
+                    onFinish = { acc, words -> onComplete(baseXp + 25L, acc, words) }
                 )
                 PracticeMode.SPEAKING_DRILL -> SpeakingDrillBody(
                     unit = unit,
