@@ -1,0 +1,387 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+        'email' in request.auth.token &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email == 'atharvarane606@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidCourseId(courseId) {
+      return courseId in ['german', 'french'];
+    }
+
+    function isValidCefr(level) {
+      return level in ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        data.role in ['LEARNER', 'ADMIN'] &&
+        data.banned is bool &&
+        (!('banReason' in data) || data.banReason == null || (data.banReason is string && data.banReason.size() <= 240)) &&
+        data.energy is int && data.energy >= 0 && data.energy <= 999 &&
+        data.maxEnergy is int && data.maxEnergy >= 1 && data.maxEnergy <= 50 &&
+        data.unlimitedEnergy is bool &&
+        data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 36500 &&
+        data.longestStreak is int && data.longestStreak >= 0 && data.longestStreak <= 36500 &&
+        data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 10000000 &&
+        isValidCourseId(data.activeCourseId) &&
+        isBoundedStringList(data.completedLessonIds, 200) &&
+        isBoundedStringList(data.knownWordsGerman, 500) &&
+        isBoundedStringList(data.knownWordsFrench, 500) &&
+        isBoundedStringList(data.claimedMilestones, 100) &&
+        data.featureAiTutor is bool &&
+        data.featureSpeaking is bool &&
+        data.featureListening is bool &&
+        data.featureGames is bool &&
+        data.featureSocial is bool &&
+        data.featureLeaderboard is bool &&
+        data.featureTranslator is bool &&
+        data.remindersEnabled is bool &&
+        data.reminderHour is int && data.reminderHour >= 0 && data.reminderHour <= 23 &&
+        data.lastActiveDate is string && data.lastActiveDate.size() <= 20 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPublicProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        isValidCourseId(data.activeCourseId) &&
+        isValidCefr(data.cefrLevel) &&
+        data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 10000000 &&
+        data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 36500 &&
+        data.discoverable is bool &&
+        data.banned is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidEnrollment(data) {
+      return isValidCourseId(data.courseId) &&
+        isValidCefr(data.currentCefr) &&
+        isValidCefr(data.targetCefr) &&
+        data.examDateMillis is int && data.examDateMillis >= 0 && data.examDateMillis <= 4102444800000 &&
+        data.dailyGoalXp is int && data.dailyGoalXp >= 10 && data.dailyGoalXp <= 1000 &&
+        data.lessonsCompleted is int && data.lessonsCompleted >= 0 && data.lessonsCompleted <= 500 &&
+        data.totalLessons is int && data.totalLessons >= 1 && data.totalLessons <= 500 &&
+        data.accuracyPercent is int && data.accuracyPercent >= 0 && data.accuracyPercent <= 100 &&
+        data.active is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFriendRequest(data) {
+      return data.fromUserId is string && isValidId(data.fromUserId) &&
+        data.fromDisplayName is string && data.fromDisplayName.size() >= 1 && data.fromDisplayName.size() <= 60 &&
+        data.toUserId is string && isValidId(data.toUserId) &&
+        data.toDisplayName is string && data.toDisplayName.size() >= 1 && data.toDisplayName.size() <= 60 &&
+        data.fromUserId != data.toUserId &&
+        data.participantUids is list && data.participantUids.size() == 2 &&
+        data.fromUserId in data.participantUids &&
+        data.toUserId in data.participantUids &&
+        data.status in ['PENDING', 'ACCEPTED', 'DECLINED'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCourseAnnouncement(data) {
+      return data.courseId in ['german', 'french', 'all'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 600 &&
+        data.category in ['DEADLINE', 'COURSE_UPDATE', 'MILESTONE'] &&
+        data.published is bool &&
+        data.createdBy is string && isValidId(data.createdBy) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.userId is string && isValidId(data.userId) &&
+        data.grantedBy is string && isValidId(data.grantedBy) &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- 1. PRIVATE USER ACCOUNTS (PII ISOLATED) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'userId', 'email', 'displayName', 'role', 'banned', 'energy', 'maxEnergy',
+          'unlimitedEnergy', 'streakDays', 'longestStreak', 'totalXp', 'activeCourseId',
+          'completedLessonIds', 'knownWordsGerman', 'knownWordsFrench', 'claimedMilestones',
+          'featureAiTutor', 'featureSpeaking', 'featureListening', 'featureGames',
+          'featureSocial', 'featureLeaderboard', 'featureTranslator', 'remindersEnabled', 'reminderHour',
+          'lastActiveDate', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'email', 'displayName', 'role', 'banned', 'banReason', 'energy', 'maxEnergy',
+          'unlimitedEnergy', 'streakDays', 'longestStreak', 'totalXp', 'activeCourseId',
+          'completedLessonIds', 'knownWordsGerman', 'knownWordsFrench', 'claimedMilestones',
+          'featureAiTutor', 'featureSpeaking', 'featureListening', 'featureGames',
+          'featureSocial', 'featureLeaderboard', 'featureTranslator', 'remindersEnabled', 'reminderHour',
+          'lastActiveDate', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().banned == false &&
+        incoming().featureAiTutor == true &&
+        incoming().featureSpeaking == true &&
+        incoming().featureListening == true &&
+        incoming().featureGames == true &&
+        incoming().featureSocial == true &&
+        incoming().featureLeaderboard == true &&
+        incoming().featureTranslator == true &&
+        (
+          (isBootstrapAdmin() && incoming().role == 'ADMIN' && incoming().unlimitedEnergy == true) ||
+          (incoming().role == 'LEARNER' && incoming().unlimitedEnergy == false && incoming().energy <= 10)
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Tier 1: Admin management (ban, role, feature toggles, energy grants)
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'role', 'banned', 'banReason', 'energy', 'maxEnergy',
+              'unlimitedEnergy', 'streakDays', 'longestStreak', 'totalXp', 'activeCourseId',
+              'completedLessonIds', 'knownWordsGerman', 'knownWordsFrench', 'claimedMilestones',
+              'featureAiTutor', 'featureSpeaking', 'featureListening', 'featureGames',
+              'featureSocial', 'featureLeaderboard', 'featureTranslator', 'remindersEnabled', 'reminderHour',
+              'lastActiveDate', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2: Owner learning progress & preferences (cannot tamper with role/ban/features/unlimitedEnergy)
+          (isOwner(userId) &&
+            existing().banned == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'energy', 'streakDays', 'longestStreak', 'totalXp',
+              'activeCourseId', 'completedLessonIds', 'knownWordsGerman', 'knownWordsFrench',
+              'claimedMilestones', 'remindersEnabled', 'reminderHour', 'lastActiveDate', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // --- 2. COURSE ENROLLMENTS SUBCOLLECTION ---
+      match /enrollments/{courseId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(courseId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (isOwner(userId) || isAdmin());
+
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(courseId) &&
+          isValidEnrollment(incoming()) &&
+          incoming().courseId == courseId &&
+          incoming().keys().hasAll([
+            'courseId', 'currentCefr', 'targetCefr', 'examDateMillis', 'dailyGoalXp',
+            'lessonsCompleted', 'totalLessons', 'accuracyPercent', 'active', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'courseId', 'currentCefr', 'targetCefr', 'examDateMillis', 'dailyGoalXp',
+            'lessonsCompleted', 'totalLessons', 'accuracyPercent', 'active', 'createdAt', 'updatedAt'
+          ]) &&
+          (isOwner(userId) || isAdmin());
+
+        allow update: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(courseId) &&
+          isValidEnrollment(incoming()) &&
+          incoming().courseId == existing().courseId &&
+          incoming().createdAt == existing().createdAt &&
+          (isOwner(userId) || isAdmin()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'currentCefr', 'targetCefr', 'examDateMillis', 'dailyGoalXp',
+            'lessonsCompleted', 'totalLessons', 'accuracyPercent', 'active', 'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(courseId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // --- 3. PUBLIC PROFILES (PII-FREE LEADERBOARD & DISCOVERY) ---
+    match /public_profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && (
+        (resource.data.discoverable == true && resource.data.banned == false) ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidPublicProfile(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().banned == false &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'activeCourseId', 'cefrLevel', 'totalXp',
+          'streakDays', 'discoverable', 'banned', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'activeCourseId', 'cefrLevel', 'totalXp',
+          'streakDays', 'discoverable', 'banned', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidPublicProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'activeCourseId', 'cefrLevel', 'totalXp',
+              'streakDays', 'discoverable', 'banned', 'updatedAt'
+            ])
+          ) ||
+          (isOwner(userId) &&
+            existing().banned == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'activeCourseId', 'cefrLevel', 'totalXp',
+              'streakDays', 'discoverable', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- 4. FRIEND & FOLLOW REQUESTS ---
+    match /friend_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) &&
+        (request.auth.uid in resource.data.participantUids || isAdmin());
+      allow list: if isSignedIn() &&
+        (request.auth.uid in resource.data.participantUids || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(requestId) &&
+        isValidFriendRequest(incoming()) &&
+        incoming().fromUserId == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll([
+          'fromUserId', 'fromDisplayName', 'toUserId', 'toDisplayName',
+          'participantUids', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'fromUserId', 'fromDisplayName', 'toUserId', 'toDisplayName',
+          'participantUids', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        exists(/databases/$(database)/documents/public_profiles/$(incoming().toUserId));
+
+      allow update: if isSignedIn() &&
+        isValidId(requestId) &&
+        isValidFriendRequest(incoming()) &&
+        incoming().fromUserId == existing().fromUserId &&
+        incoming().toUserId == existing().toUserId &&
+        incoming().participantUids == existing().participantUids &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            existing().toUserId == request.auth.uid &&
+            existing().status == 'PENDING' &&
+            incoming().status in ['ACCEPTED', 'DECLINED'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(requestId) &&
+        (request.auth.uid in existing().participantUids || isAdmin());
+    }
+
+    // --- 5. COURSE UPDATES & ANNOUNCEMENTS ---
+    match /course_announcements/{announcementId} {
+      allow get: if isSignedIn() && isValidId(announcementId) && (resource.data.published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isAdmin() &&
+        isValidId(announcementId) &&
+        isValidCourseAnnouncement(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll([
+          'courseId', 'title', 'message', 'category', 'published', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'courseId', 'title', 'message', 'category', 'published', 'createdBy', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isAdmin() &&
+        isValidId(announcementId) &&
+        isValidCourseAnnouncement(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'courseId', 'title', 'message', 'category', 'published', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // --- 6. DELEGATED ADMIN REGISTRY ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(adminUid) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().userId == adminUid &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'grantedBy', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'grantedBy', 'createdAt']);
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+  }
+}

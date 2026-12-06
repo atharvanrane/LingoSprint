@@ -1,0 +1,167 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account, CEFR learning progress, energy, streaks, known vocabulary, feature flags, and admin moderation state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "email": { "type": "string", "format": "email", "description": "User email address (private PII)." },
+        "displayName": { "type": "string", "description": "Display name shown in profile and leaderboard." },
+        "role": { "type": "string", "enum": ["LEARNER", "ADMIN"], "description": "Account role." },
+        "banned": { "type": "boolean", "description": "Whether account is banned for community guideline violations." },
+        "banReason": { "type": "string", "description": "Optional reason provided by admin when banned." },
+        "energy": { "type": "integer", "description": "Current lesson energy (0..50)." },
+        "maxEnergy": { "type": "integer", "description": "Standard energy cap (default 5)." },
+        "unlimitedEnergy": { "type": "boolean", "description": "Unlimited energy flag (always true for admin accounts)." },
+        "streakDays": { "type": "integer", "description": "Current daily streak count." },
+        "longestStreak": { "type": "integer", "description": "Highest streak achieved." },
+        "totalXp": { "type": "integer", "description": "Cumulative XP earned across all CEFR drills and games." },
+        "activeCourseId": { "type": "string", "enum": ["german", "french"], "description": "Currently selected flagship course." },
+        "completedLessonIds": { "type": "array", "description": "List of completed CEFR unit/lesson IDs." },
+        "knownWordsGerman": { "type": "array", "description": "Mastered German vocabulary tokens used to constrain the AI tutor." },
+        "knownWordsFrench": { "type": "array", "description": "Mastered French vocabulary tokens used to constrain the AI tutor." },
+        "claimedMilestones": { "type": "array", "description": "IDs of milestone prizes already claimed." },
+        "featureAiTutor": { "type": "boolean", "description": "Admin-controlled access to AI Conversation Tutor." },
+        "featureSpeaking": { "type": "boolean", "description": "Admin-controlled access to Speaking drills." },
+        "featureListening": { "type": "boolean", "description": "Admin-controlled access to Listening drills." },
+        "featureGames": { "type": "boolean", "description": "Admin-controlled access to Interactive Games." },
+        "featureSocial": { "type": "boolean", "description": "Admin-controlled access to Friends & Follow requests." },
+        "featureLeaderboard": { "type": "boolean", "description": "Admin-controlled access to Global Leaderboard." },
+        "featureTranslator": { "type": "boolean", "description": "Admin-controlled access to AI Live Translator & Insight Analyzer." },
+        "remindersEnabled": { "type": "boolean", "description": "Whether automated deadline/course notifications are enabled." },
+        "reminderHour": { "type": "integer", "description": "Daily reminder hour (0..23)." },
+        "lastActiveDate": { "type": "string", "description": "ISO date YYYY-MM-DD of last completed session." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId", "email", "displayName", "role", "banned", "energy", "maxEnergy",
+        "unlimitedEnergy", "streakDays", "longestStreak", "totalXp", "activeCourseId",
+        "completedLessonIds", "knownWordsGerman", "knownWordsFrench", "claimedMilestones",
+        "featureAiTutor", "featureSpeaking", "featureListening", "featureGames",
+        "featureSocial", "featureLeaderboard", "featureTranslator", "remindersEnabled", "reminderHour",
+        "lastActiveDate", "createdAt", "updatedAt"
+      ]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "PII-free public learner profile for Global Leaderboard and friend discovery.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "activeCourseId": { "type": "string", "enum": ["german", "french"] },
+        "cefrLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "totalXp": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "discoverable": { "type": "boolean" },
+        "banned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "displayName", "activeCourseId", "cefrLevel", "totalXp",
+        "streakDays", "discoverable", "banned", "createdAt", "updatedAt"
+      ]
+    },
+    "CourseEnrollment": {
+      "title": "CourseEnrollment",
+      "description": "User course enrollment, CEFR target level, exam certification deadline, and progress telemetry.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "enum": ["german", "french"] },
+        "currentCefr": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "targetCefr": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "examDateMillis": { "type": "integer" },
+        "dailyGoalXp": { "type": "integer" },
+        "lessonsCompleted": { "type": "integer" },
+        "totalLessons": { "type": "integer" },
+        "accuracyPercent": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "courseId", "currentCefr", "targetCefr", "examDateMillis", "dailyGoalXp",
+        "lessonsCompleted", "totalLessons", "accuracyPercent", "active",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Follow and friend connection request between two learners.",
+      "type": "object",
+      "properties": {
+        "fromUserId": { "type": "string" },
+        "fromDisplayName": { "type": "string" },
+        "toUserId": { "type": "string" },
+        "toDisplayName": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fromUserId", "fromDisplayName", "toUserId", "toDisplayName",
+        "participantUids", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "CourseAnnouncement": {
+      "title": "CourseAnnouncement",
+      "description": "Admin-published course updates and certification deadline notices.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "enum": ["german", "french", "all"] },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "category": { "type": "string", "enum": ["DEADLINE", "COURSE_UPDATE", "MILESTONE"] },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "courseId", "title", "message", "category", "published",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted registry of delegated administrator UIDs.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "grantedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account, feature flags, energy, streaks, and vocabulary mastery."
+    },
+    "/users/{userId}/enrollments/{courseId}": {
+      "schema": { "$ref": "#/entities/CourseEnrollment" },
+      "description": "Per-user course enrollments and CEFR certification exam deadlines."
+    },
+    "/public_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "PII-free public profile powering Global Leaderboard and friend discovery."
+    },
+    "/friend_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Follow and friend requests between learners."
+    },
+    "/course_announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/CourseAnnouncement" },
+      "description": "Course updates and certification deadline alerts."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Delegated admin registry."
+    }
+  }
+}

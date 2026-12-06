@@ -1,0 +1,6 @@
+{
+  "name": "LingoSprint",
+  "description": "Fast-paced CEFR (A1-B2) German and French certification learning app with interactive flashcards, games, AI tutor, streaks, energy, social leaderboards, and admin controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
